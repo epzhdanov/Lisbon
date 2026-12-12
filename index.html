@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Лиссабон → Кашкайш: где жить</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <button id="btnProgress" class="pill" title="Итоги по районам"><b id="cntDone">0</b>/<span id="cntAll">0</span> <span class="muted">оценено</span></button>
+  <button id="btnLayers" class="pill icon" title="Слои и фильтры">☰</button>
+</div>
+
+<div id="side">
+  <button id="btnLocate" class="fab" title="Где я">◎</button>
+  <button id="btnNearest" class="fab" title="Ближайшая неоценённая точка">➜</button>
+  <button id="btnAdd" class="fab" title="Добавить свою точку в центре карты">＋</button>
+</div>
+
+<div id="layers" class="panel hidden">
+  <h3>Слои</h3>
+  <label><input type="checkbox" data-opt="stars"> ★ Рекомендованные районы</label>
+  <label><input type="checkbox" data-opt="noise"> ✈ Шум от самолётов</label>
+  <label><input type="checkbox" data-opt="schools"> 🎓 Школы</label>
+  <label><input type="checkbox" data-opt="markets"> 🧺 Рынки</label>
+  <label><input type="checkbox" data-opt="sat"> 🛰 Спутник</label>
+  <h3>Точки</h3>
+  <label><input type="checkbox" data-opt="hideNoisy"> Скрыть точки под самолётами</label>
+  <label><input type="checkbox" data-opt="onlyUnrated"> Только неоценённые</label>
+  <label><input type="checkbox" data-opt="onlyStars"> Только в ★ районах</label>
+  <label><input type="checkbox" data-opt="auto"> Авто: открывать точку, когда я рядом</label>
+  <h3>Данные</h3>
+  <div class="row">
+    <button id="btnExport">⬇ Экспорт</button>
+    <button id="btnImport">⬆ Импорт</button>
+    <input type="file" id="fileImport" accept="application/json,.json" hidden>
+  </div>
+  <p class="muted small">Оценки и заметки хранятся в этом браузере. Экспорт сохраняет всё (включая аудио) в один файл — им же можно перенести данные на другое устройство.</p>
+  <div class="legend">
+    <span><i style="background:#d7263d"></i>1</span><span><i style="background:#f46036"></i>2</span><span><i style="background:#f2c14e"></i>3</span><span><i style="background:#8cc152"></i>4</span><span><i style="background:#1a936f"></i>5</span><span><i class="un"></i>нет</span><span><i class="un gold"></i>★ район</span>
+  </div>
+</div>
+
+<div id="summary" class="panel hidden">
+  <button class="close" data-close="summary">✕</button>
+  <h3>Итоги по районам</h3>
+  <div id="summaryBody"></div>
+</div>
+
+<div id="sheet" class="hidden">
+  <div class="grab"></div>
+  <button class="close" id="sheetClose">✕</button>
+  <div id="sheetBody"></div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="data/points.js"></script>
+<script src="data/areas.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
