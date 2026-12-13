@@ -511,7 +511,9 @@
       if (/popup-closed-by-user|cancelled-popup-request|user-cancelled/.test(c)) return;
       toast(c === 'auth/unauthorized-domain' ? 'Вход для этого сайта ещё не включён в Firebase'
         : c === 'auth/popup-blocked' ? 'Браузер заблокировал окно входа — разрешите всплывающие окна'
-        : 'Не получилось войти. Откройте сайт в Safari или Chrome', 4500);
+        : c === 'auth/network-request-failed' ? 'Нет связи с Google — проверьте интернет и попробуйте ещё раз'
+        : /web-storage-unsupported|operation-not-supported/.test(c) ? 'В этом браузере вход не работает. Откройте сайт в Safari или Chrome'
+        : 'Не получилось войти' + (c ? ' (' + c.replace('auth/', '') + ')' : ''), 5000);   // код ошибки — чтобы было что сообщить
     });
   }
   const STATUS = { connecting: 'Подключаюсь к облаку…', synced: 'Оценки сохранены в облаке', saving: 'Сохраняю…',

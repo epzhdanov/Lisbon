@@ -32,7 +32,7 @@
 4. *Build → Firestore Database → Create database* (production mode, регион в Европе).
 5. *Firestore Database → Rules*: вставить `firestore.rules`, заменив `OWNER_EMAIL` и `PARTNER_EMAIL` на Google-адреса → *Publish*.
 6. *Project settings → Your apps → Web (`</>`)* → зарегистрировать приложение → значения `apiKey`, `authDomain`,
-   `projectId` из `firebaseConfig` вписать в `CONFIG` в `cloud.js`. Пока там `null`, кнопки входа на сайте нет.
+   `projectId`, `appId` из `firebaseConfig` вписать в `CONFIG` в `cloud.js`. Если там `null`, кнопки входа на сайте нет.
 
 ## Файлы
 

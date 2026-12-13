@@ -6,10 +6,15 @@
   'use strict';
   const FB = window.FB, hooks = window.__cloudHooks;
 
-  // Настройки веб-приложения из консоли Firebase (Project settings → Your apps → firebaseConfig):
-  // { apiKey: '…', authDomain: '….firebaseapp.com', projectId: '…' }. Это публичные идентификаторы, не секреты;
-  // доступ к данным ограничивают правила Firestore (firestore.rules). Пока здесь null, входа и облака на сайте нет.
-  const CONFIG = null;
+  // Настройки веб-приложения из консоли Firebase (Project settings → Your apps → firebaseConfig).
+  // Это публичные идентификаторы, не секреты: доступ к данным ограничивают правила Firestore (firestore.rules).
+  // Если заменить на null, входа и облака на сайте не будет — оценки останутся только в браузере.
+  const CONFIG = {
+    apiKey: 'AIzaSyBLJKWkkqHx2vcStWXd2LFCgAEiF7enuIg',
+    authDomain: 'lisbon-ezhdanov.firebaseapp.com',
+    projectId: 'lisbon-ezhdanov',
+    appId: '1:349870369466:web:25401f9b88dbc3ee213083',
+  };
   // Локальная проверка на эмуляторе Firebase: http://localhost:…/?emu=1 (на сайте не срабатывает).
   const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('emu');
   if (!FB || !hooks || (!CONFIG && !EMU)) return;
