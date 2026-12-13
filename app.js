@@ -12,7 +12,7 @@
   const data = load(LS_DATA, { ratings: {}, custom: [] });
   data.ratings = data.ratings || {}; data.custom = data.custom || [];
   const opts = Object.assign({ stars: true, noise: true, schools: true, markets: false, sat: false,
-    hideNoisy: true, onlyUnrated: false, onlyStars: false, auto: false }, load(LS_OPTS, {}));
+    onlyUnrated: false, onlyStars: false, auto: false }, load(LS_OPTS, {}));
   const save = () => localStorage.setItem(LS_DATA, JSON.stringify(data));
   const saveOpts = () => localStorage.setItem(LS_OPTS, JSON.stringify(opts));
 
@@ -119,7 +119,6 @@
   function visible(p) {
     if (p.custom) return true;
     const rated = !!(data.ratings[p.id] || {}).r;
-    if (opts.hideNoisy && p.noise === 2 && !rated) return false;
     if (opts.onlyUnrated && rated) return false;
     if (opts.onlyStars && !p.area) return false;
     return true;
@@ -138,7 +137,7 @@
   const zoomClass = () => document.body.classList.toggle('far', map.getZoom() < 13);
   map.on('zoomend', () => { points.forEach((p) => restyle(p)); zoomClass(); }); zoomClass();
   function counters() {
-    const pool = points.filter((p) => !(opts.hideNoisy && p.noise === 2 && !(data.ratings[p.id] || {}).r));
+    const pool = points;
     $('#cntAll').textContent = pool.length;
     $('#cntDone').textContent = pool.filter((p) => (data.ratings[p.id] || {}).r).length;
   }
