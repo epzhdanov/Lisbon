@@ -63,3 +63,16 @@ textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:1
 body.far .starlbl.s1,body.far .starlbl.s2{display:none}
 .pin.sch{font-size:15px;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#14213d;border:2px solid #fff;filter:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .pin.sch.oth{background:#7c3aed;width:24px;height:24px;line-height:24px;font-size:12px}
+.grp{display:flex;gap:8px}
+.pill.acct{border-radius:50%;font-size:16px;font-weight:700;color:#fff;background:var(--ink);border:3px solid #9ca3af}
+.pill.acct.ok{border-color:var(--r5)}.pill.acct.bad{border-color:var(--r1)}
+.panel h3:first-child,#acct h3{margin-top:0}
+.btn.wide{display:block;width:100%;margin:6px 0}
+.err{color:#9b1c2c}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:#f8fafc;padding:9px 6px;border-right:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button:last-child{border-right:0}.seg button.on{background:var(--ink);color:#fff}
+.lbl{font-size:12px;color:var(--muted);margin:2px 2px 4px}
+.other{display:flex;gap:8px;align-items:baseline;font-size:14px;padding:6px 10px;margin:0 0 6px;background:#f8fafc;border-radius:10px}
+.other .avg{font-weight:700;color:#fff;border-radius:7px;padding:0 7px;flex:none}
+#othersBox:not(:empty){margin-bottom:10px}

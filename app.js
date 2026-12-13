@@ -1,18 +1,22 @@
-/* Лиссабон → Кашкайш: оценка районов. Всё хранится локально в браузере. */
+/* Лиссабон → Кашкайш: оценка районов. Оценки хранятся в браузере; после входа через Google (cloud.js)
+   они ещё и синхронизируются с облаком и видны остальным участникам. */
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
   const COLORS = { 1: '#d7263d', 2: '#f46036', 3: '#f2c14e', 4: '#8cc152', 5: '#1a936f' };
   const RATE_WORDS = { 1: 'нет', 2: 'так себе', 3: 'норм', 4: 'нравится', 5: 'хочу тут жить' };
-  const LS_DATA = 'lisbon.ratings.v1', LS_OPTS = 'lisbon.opts.v1', LS_VIEW = 'lisbon.view.v1';
+  const LS_DATA = 'lisbon.ratings.v1', LS_OPTS = 'lisbon.opts.v1', LS_VIEW = 'lisbon.view.v1', LS_OTHERS = 'lisbon.others.v1';
 
   // ---------- storage ----------
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
-  // data: { ratings: {id: {r, note, t}}, custom: [{id, lat, lon, n}] }
+  // data — мои оценки: { uid, ratings: {id: {r, note, t}}, custom: [{id, lat, lon, n, t, del}] }.
+  // t — время правки (по нему сливаются устройства), uid — аккаунт, которому принадлежит этот набор.
+  // Сброшенная оценка и удалённая точка остаются записью-«надгробием» (r: null / del: true), иначе при слиянии они бы вернулись.
   const data = load(LS_DATA, { ratings: {}, custom: [] });
   data.ratings = data.ratings || {}; data.custom = data.custom || [];
+  let others = load(LS_OTHERS, {});   // оценки остальных участников из облака: {uid: {name, ratings, custom}}
   const opts = Object.assign({ stars: true, noise: true, schools: true, markets: false, sat: false,
-    onlyUnrated: false, onlyStars: false, auto: false }, load(LS_OPTS, {}));
+    onlyUnrated: false, onlyStars: false, auto: false, who: 'all' }, load(LS_OPTS, {}));
   const save = () => localStorage.setItem(LS_DATA, JSON.stringify(data));
   const saveOpts = () => localStorage.setItem(LS_OPTS, JSON.stringify(opts));
 
@@ -72,8 +76,41 @@
     points.push(p); return p;
   }
   (window.POINTS || []).forEach((a) => addPoint(a[0].toFixed(4) + ',' + a[1].toFixed(4), a[0], a[1], a[2], a[3]));
-  data.custom.forEach((c) => addPoint(c.id, c.lat, c.lon, c.n, 'моя точка', true));
-  const byId = (id) => points.find((p) => p.id === id);
+  let selected = null;
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'Гость';
+  // Свои точки (мои и других участников) пересобираются при каждом изменении; чужие помечены p.by.
+  function rebuildCustom() {
+    for (let i = points.length - 1; i >= 0; i--) if (points[i].custom) points.splice(i, 1);
+    data.custom.forEach((c) => { if (!c.del) addPoint(c.id, c.lat, c.lon, c.n, 'моя точка', true); });
+    Object.keys(others).forEach((uid) => Object.entries(others[uid].custom || {}).forEach(([id, c]) => {
+      if (c.del || points.some((p) => p.id === id)) return;
+      addPoint(id, c.lat, c.lon, c.n, 'точка: ' + firstName(others[uid].name), true).by = uid;
+    }));
+    if (selected && selected.custom) selected = points.find((p) => p.id === selected.id) || null;
+  }
+  rebuildCustom();
+
+  // ---------- чьи оценки показывает карта ----------
+  const myR = (id) => (data.ratings[id] || {}).r || null;
+  const theirR = (uid, id) => (((others[uid] || {}).ratings || {})[id] || {}).r || null;
+  const whoMode = () => (opts.who === 'me' || others[opts.who] ? opts.who : 'all');
+  function eff(id) {   // оценка, по которой красится точка: моя, другого участника или средняя по всем
+    const who = whoMode();
+    if (who === 'me') return myR(id);
+    if (who !== 'all') return theirR(who, id);
+    let s = 0, n = 0;
+    [myR(id)].concat(Object.keys(others).map((u) => theirR(u, id))).forEach((r) => { if (r) { s += r; n++; } });
+    return n ? s / n : null;
+  }
+  const colorOf = (v) => COLORS[Math.min(5, Math.max(1, Math.round(v)))];
+  function otherRatings(id) {   // оценки и заметки остальных по этой точке
+    const out = [];
+    Object.keys(others).forEach((uid) => {
+      const e = (others[uid].ratings || {})[id];
+      if (e && (e.r || e.note)) out.push({ name: firstName(others[uid].name), r: e.r || null, note: e.note || '' });
+    });
+    return out;
+  }
 
   // ---------- map ----------
   const view = load(LS_VIEW, null);
@@ -108,17 +145,16 @@
     .on('click', () => openInfo(s.name, s.note || 'Рынок', s)).addTo(gMarkets));
 
   function style(p, selected) {
-    const r = (data.ratings[p.id] || {}).r;
+    const r = eff(p.id);
     const z = map.getZoom();
     const rad = (z >= 15 ? 11 : z >= 13 ? 8 : z >= 12 ? 6 : 4.5) + (selected ? 3 : 0);
-    if (r) return { radius: rad, color: selected ? '#14213d' : '#fff', weight: selected ? 3 : 1.5, fillColor: COLORS[r], fillOpacity: 1 };
+    if (r) return { radius: rad, color: selected ? '#14213d' : '#fff', weight: selected ? 3 : 1.5, fillColor: colorOf(r), fillOpacity: 1 };
     return { radius: rad, color: selected ? '#14213d' : p.custom ? '#7c3aed' : p.area ? '#e0a100' : '#334155', weight: selected ? 3 : p.area ? 2.5 : 1.5,
       fillColor: p.noise === 2 ? '#fecaca' : '#fff', fillOpacity: 0.92 };
   }
-  let selected = null;
   function visible(p) {
     if (p.custom) return true;
-    const rated = !!(data.ratings[p.id] || {}).r;
+    const rated = !!eff(p.id);
     if (opts.onlyUnrated && rated) return false;
     if (opts.onlyStars && !p.area) return false;
     return true;
@@ -139,7 +175,7 @@
   function counters() {
     const pool = points;
     $('#cntAll').textContent = pool.length;
-    $('#cntDone').textContent = pool.filter((p) => (data.ratings[p.id] || {}).r).length;
+    $('#cntDone').textContent = pool.filter((p) => eff(p.id)).length;
   }
 
   function applyOpts() {
@@ -178,7 +214,7 @@
   function openArea(a) {
     const nz = noiseAt(a.lat, a.lon);
     const inside = points.filter((p) => dist(p.lat, p.lon, a.lat, a.lon) <= a.r);
-    const rated = inside.filter((p) => (data.ratings[p.id] || {}).r);
+    const rated = inside.filter((p) => eff(p.id));
     closeSheet();
     body.innerHTML = `<h2><span style="color:#e0a100">${'★'.repeat(a.stars)}</span> ${esc(a.name)}</h2>
       <div class="badges">${noiseBadge(a.noiseLvl != null ? a.noiseLvl : nz.lvl, a.noise)}${schoolBadges(a.lat, a.lon)}
@@ -200,8 +236,10 @@
     body.innerHTML = `<h2>${esc(p.n)}</h2>
       <div class="badges">${p.area ? `<span class="badge star">${'★'.repeat(p.area.stars)} ${esc(p.area.name)}</span>` : ''}
         ${noiseBadge(p.noise, p.noiseLabel)}${schoolBadges(p.lat, p.lon)}<span class="badge">${esc(p.m)}</span></div>
+      ${Object.keys(others).length ? '<div class="lbl">Моя оценка</div>' : ''}
       <div class="rate ${d.r ? '' : 'none'}">${[1, 2, 3, 4, 5].map((r) => `<button data-r="${r}" class="${d.r === r ? 'sel' : ''}">${r}</button>`).join('')}</div>
       <div class="ratehint"><span>не нравится</span><span>хочу тут жить</span></div>
+      <div id="othersBox"></div>
       <textarea id="note" placeholder="Заметка: дома, улицы, ощущения…">${esc(d.note || '')}</textarea>
       <div id="audios"></div>
       <div class="actions">
@@ -209,32 +247,39 @@
         <a class="btn" target="_blank" rel="noopener" href="${gmaps(p.lat, p.lon)}">🧭 Маршрут</a>
         <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}">👁 Street View</a>
         ${d.r || d.note ? '<button class="btn" id="btnClear">✕ Сбросить</button>' : ''}
-        ${p.custom ? '<button class="btn" id="btnDelPoint">🗑 Удалить точку</button>' : ''}
+        ${p.custom && !p.by ? '<button class="btn" id="btnDelPoint">🗑 Удалить точку</button>' : ''}
       </div>`;
     sheet.classList.remove('hidden');
     body.querySelectorAll('.rate button').forEach((b) => b.onclick = () => {
-      const r = +b.dataset.r, cur = data.ratings[p.id] || (data.ratings[p.id] = {});
-      cur.r = r; cur.t = Date.now(); save(); restyle(p); counters();
+      const r = +b.dataset.r;
+      setMine(p.id, { r }); restyle(p); counters();
       body.querySelector('.rate').classList.remove('none');
       body.querySelectorAll('.rate button').forEach((x) => x.classList.toggle('sel', x === b));
       toast(`${p.n}: ${r} — ${RATE_WORDS[r]}`);
       if (navigator.vibrate) navigator.vibrate(15);
     });
     const note = $('#note');
-    note.oninput = () => { const cur = data.ratings[p.id] || (data.ratings[p.id] = {}); cur.note = note.value; cur.t = Date.now(); save(); };
+    note.oninput = () => setMine(p.id, { note: note.value }, 1500);
     $('#btnRec').onclick = () => rec ? stopRec() : startRec(p);
-    const bc = $('#btnClear'); if (bc) bc.onclick = () => { delete data.ratings[p.id]; save(); openPoint(p, true); counters(); };
+    const bc = $('#btnClear'); if (bc) bc.onclick = () => { setMine(p.id, { r: null, note: '' }); openPoint(p, true); counters(); };
     const bd = $('#btnDelPoint'); if (bd) bd.onclick = () => {
       if (!confirm('Удалить эту точку вместе с оценкой?')) return;
-      data.custom = data.custom.filter((c) => c.id !== p.id); delete data.ratings[p.id]; save();
-      points.splice(points.indexOf(p), 1); selected = null; sheet.classList.add('hidden'); drawPoints();
+      const c = data.custom.find((x) => x.id === p.id);
+      if (c) { c.del = true; c.t = Date.now(); markDirty('custom', c.id); }
+      if (data.ratings[p.id]) setMine(p.id, { r: null, note: '' });
+      save(); selected = null; sheet.classList.add('hidden'); rebuildCustom(); drawPoints();
     };
-    renderAudios(p);
+    renderOthers(p); renderAudios(p);
     if (!noPan) {
       // keep the point visible above the bottom sheet
       const pt = map.latLngToContainerPoint([p.lat, p.lon]), h = map.getSize().y, sh = Math.min(sheet.offsetHeight, h * 0.72);
       if (window.innerWidth < 760 && pt.y > h - sh - 40) map.panBy([0, pt.y - (h - sh) / 2], { duration: .3 });
     }
+  }
+
+  function renderOthers(p) {
+    const box = $('#othersBox'); if (!box) return;
+    box.innerHTML = otherRatings(p.id).map((o) => `<div class="other"><b>${esc(o.name)}</b>${o.r ? `<span class="avg" style="background:${COLORS[o.r]}">${o.r}</span>` : ''}${o.note ? `<span>${esc(o.note)}</span>` : ''}</div>`).join('');
   }
 
   async function renderAudios(p) {
@@ -281,9 +326,9 @@
           let txt = '';
           for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) txt += e.results[i][0].transcript;
           txt = txt.trim(); if (!txt) return;
-          const cur = data.ratings[p.id] || (data.ratings[p.id] = {});
-          cur.note = ((cur.note || '') + (cur.note ? ' ' : '') + txt).trim(); cur.t = Date.now(); save();
-          const n = $('#note'); if (n && selected === p) n.value = cur.note;
+          const old = (data.ratings[p.id] || {}).note || '';
+          setMine(p.id, { note: (old + (old ? ' ' : '') + txt).trim() }, 1500);
+          const n = $('#note'); if (n && selected === p) n.value = data.ratings[p.id].note;
         };
         sr.onerror = () => {}; sr.start();
       } catch (e) { sr = null; }
@@ -316,7 +361,7 @@
   function nearest(from, unratedOnly) {
     let best = null;
     points.forEach((p) => {
-      if (unratedOnly && (data.ratings[p.id] || {}).r) return;
+      if (unratedOnly && eff(p.id)) return;
       if (!visible(p)) return;
       const d = dist(from.lat, from.lon, p.lat, p.lon);
       if (!best || d < best.d) best = { p, d };
@@ -340,8 +385,8 @@
     const near = nearest({ lat, lon }, false);
     const n = prompt('Название точки', near && near.d < 800 ? near.p.n : 'Моя точка');
     if (n === null) return;
-    const c = { id: 'c' + Date.now(), lat: +lat.toFixed(5), lon: +lon.toFixed(5), n: n || 'Моя точка' };
-    data.custom.push(c); save();
+    const c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lat: +lat.toFixed(5), lon: +lon.toFixed(5), n: n || 'Моя точка', t: Date.now() };
+    data.custom.push(c); save(); markDirty('custom', c.id);
     const p = addPoint(c.id, c.lat, c.lon, c.n, 'моя точка', true); drawPoints(); openPoint(p);
   }
   $('#btnAdd').onclick = () => { const c = me && map.getBounds().contains([me.lat, me.lon]) ? { lat: me.lat, lng: me.lon } : map.getCenter(); addCustom(c.lat, c.lng); };
@@ -349,27 +394,158 @@
 
   // ---------- panels ----------
   function hide(s) { $(s).classList.add('hidden'); }
-  $('#btnLayers').onclick = (e) => { e.stopPropagation(); hide('#summary'); $('#layers').classList.toggle('hidden'); };
+  $('#btnLayers').onclick = (e) => { e.stopPropagation(); hide('#summary'); hide('#toast'); $('#layers').classList.toggle('hidden'); };
   document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => hide('#' + b.dataset.close));
   $('#btnProgress').onclick = () => {
-    hide('#layers');
-    const groups = {};
+    hide('#layers'); hide('#toast');
+    const groups = {}, ppl = Object.keys(others), split = ppl.length && whoMode() === 'all';   // split: показать, кто как оценил
     points.forEach((p) => {
-      const r = (data.ratings[p.id] || {}).r; if (!r) return;
+      const r = eff(p.id); if (!r) return;
       const k = p.area ? p.area.name : p.n;
-      const g = groups[k] || (groups[k] = { sum: 0, n: 0, lat: 0, lon: 0 }); g.sum += r; g.n++; g.lat += p.lat; g.lon += p.lon;
+      const g = groups[k] || (groups[k] = { sum: 0, n: 0, lat: 0, lon: 0, by: {} }); g.sum += r; g.n++; g.lat += p.lat; g.lon += p.lon;
+      if (split) [['Я', myR(p.id)]].concat(ppl.map((u) => [firstName(others[u].name), theirR(u, p.id)])).forEach(([who, v]) => {
+        if (v) { const b = g.by[who] || (g.by[who] = { s: 0, n: 0 }); b.s += v; b.n++; }
+      });
     });
-    const rows = Object.entries(groups).map(([k, g]) => ({ k, avg: g.sum / g.n, n: g.n, lat: g.lat / g.n, lon: g.lon / g.n })).sort((a, b) => b.avg - a.avg || b.n - a.n);
+    const rows = Object.entries(groups).map(([k, g]) => ({ k, avg: g.sum / g.n, n: g.n, lat: g.lat / g.n, lon: g.lon / g.n,
+      by: Object.entries(g.by).map(([who, b]) => who + ' ' + (b.s / b.n).toFixed(1)).join(' · ') })).sort((a, b) => b.avg - a.avg || b.n - a.n);
     const el = $('#summaryBody');
     el.innerHTML = rows.length ? '' : '<p class="muted">Пока нет оценок. Нажмите на точку на карте и выберите оценку от 1 до 5.</p>';
     rows.forEach((r) => {
       const d = document.createElement('div'); d.className = 'srow';
-      d.innerHTML = `<span>${esc(r.k)}</span><span class="muted small">${r.n} точ.</span><span class="avg" style="background:${COLORS[Math.max(1, Math.round(r.avg))]}">${r.avg.toFixed(1)}</span>`;
+      d.innerHTML = `<span>${esc(r.k)}${r.by ? `<br><span class="muted small">${esc(r.by)}</span>` : ''}</span><span class="muted small">${r.n} точ.</span><span class="avg" style="background:${colorOf(r.avg)}">${r.avg.toFixed(1)}</span>`;
       d.onclick = () => { hide('#summary'); map.setView([r.lat, r.lon], 15); };
       el.append(d);
     });
     $('#summary').classList.toggle('hidden');
   };
+
+  // ---------- облако: вход через Google и синхронизация (сама связь с Firebase — в cloud.js) ----------
+  // Локальная копия остаётся главной: любая правка сразу пишется в браузер, а в облако уходит следом.
+  // При каждом снимке с сервера записи сливаются по времени правки t: новее — побеждает.
+  let cloud = null, cloudUser = null, cloudStatus = 'off', flushT = null;
+  const dirty = { ratings: new Set(), custom: new Set() };
+  function markDirty(kind, id, delay) {
+    dirty[kind].add(id);
+    clearTimeout(flushT); flushT = setTimeout(flush, delay || 300);
+  }
+  function setMine(id, patch, delay) {   // единственное место, где меняется моя оценка или заметка
+    const cur = data.ratings[id] || (data.ratings[id] = {});
+    Object.assign(cur, patch); cur.t = Date.now(); save(); markDirty('ratings', id, delay);
+  }
+  function flush() {
+    clearTimeout(flushT); flushT = null;
+    // Пока вход не подтверждён сервером (или у адреса нет доступа), правки ждут локально.
+    if (!cloud || !cloudUser || data.uid !== cloudUser.uid) return;
+    const out = { ratings: {}, custom: {} };
+    dirty.ratings.forEach((id) => { const e = data.ratings[id]; if (e) out.ratings[id] = { r: e.r || null, note: e.note || '', t: e.t || 0 }; });
+    dirty.custom.forEach((id) => { const c = data.custom.find((x) => x.id === id); if (c) out.custom[id] = { lat: c.lat, lon: c.lon, n: c.n || '', t: c.t || 0, del: !!c.del }; });
+    dirty.ratings.clear(); dirty.custom.clear();
+    cloud.push(out);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && flushT) flush(); });
+
+  // Этот браузер мог копить оценки без входа или под другим аккаунтом.
+  function adopt(uid) {
+    if (data.uid && data.uid !== uid) {   // чужой набор откладываем в сторону, берём свой
+      localStorage.setItem(LS_DATA + ':' + data.uid, JSON.stringify(data));
+      const mine = load(LS_DATA + ':' + uid, {});
+      data.ratings = mine.ratings || {}; data.custom = mine.custom || [];
+      dirty.ratings.clear(); dirty.custom.clear();
+    }
+    data.uid = uid; save();   // оценки, поставленные до первого входа, становятся оценками этого аккаунта
+  }
+  function reconcile(remote, canPush) {
+    const pulled = new Set(), rr = remote.ratings || {}, rc = remote.custom || {};
+    Object.keys(rr).forEach((id) => {
+      const e = rr[id], cur = data.ratings[id];
+      if (!cur || (e.t || 0) > (cur.t || 0)) { data.ratings[id] = { r: e.r || null, note: e.note || '', t: e.t || 0 }; pulled.add(id); }
+    });
+    Object.keys(rc).forEach((id) => {
+      const e = Object.assign({ id }, rc[id]), i = data.custom.findIndex((c) => c.id === id);
+      if (i < 0) { data.custom.push(e); pulled.add(id); } else if ((e.t || 0) > (data.custom[i].t || 0)) { data.custom[i] = e; pulled.add(id); }
+    });
+    if (pulled.size) save();
+    if (canPush) {   // всё, чего на сервере нет или что здесь новее, отправляем
+      Object.keys(data.ratings).forEach((id) => { if (!rr[id] || (data.ratings[id].t || 0) > (rr[id].t || 0)) dirty.ratings.add(id); });
+      data.custom.forEach((c) => { if (!rc[c.id] || (c.t || 0) > (rc[c.id].t || 0)) dirty.custom.add(c.id); });
+      if (dirty.ratings.size || dirty.custom.size) { clearTimeout(flushT); flushT = setTimeout(flush, 200); }
+    }
+    return pulled;
+  }
+  function setOthers(o) {
+    others = o;
+    if (Object.keys(o).length) localStorage.setItem(LS_OTHERS, JSON.stringify(o)); else localStorage.removeItem(LS_OTHERS);
+  }
+  function refreshAll(pulled) {
+    const had = selected;
+    rebuildCustom(); drawPoints(); renderWho();
+    if (had && !selected) sheet.classList.add('hidden');   // открытую точку удалили на другом устройстве
+    else if (selected && pulled && pulled.has(selected.id) && !rec && document.activeElement !== $('#note')) openPoint(selected, true);
+    else if (selected) renderOthers(selected);
+  }
+
+  window.__cloudHooks = {
+    ready(api) { cloud = api; renderAccount(); },
+    user(u) {
+      cloudUser = u;
+      if (!u) { cloudStatus = 'off'; if (Object.keys(others).length) { setOthers({}); refreshAll(); } }
+      renderAccount();
+    },
+    status(st) { cloudStatus = st; renderAccount(); },
+    docs(docs, uid, canPush) {
+      if (data.uid !== uid) adopt(uid);
+      const o = {}; Object.keys(docs).forEach((k) => { if (k !== uid) o[k] = docs[k]; });
+      setOthers(o);
+      refreshAll(reconcile(docs[uid] || {}, canPush));
+    },
+  };
+
+  function signIn() {
+    if (!cloud) return;
+    cloud.signIn().catch((e) => {
+      const c = (e && e.code) || '';
+      if (/popup-closed-by-user|cancelled-popup-request|user-cancelled/.test(c)) return;
+      toast(c === 'auth/unauthorized-domain' ? 'Вход для этого сайта ещё не включён в Firebase'
+        : c === 'auth/popup-blocked' ? 'Браузер заблокировал окно входа — разрешите всплывающие окна'
+        : 'Не получилось войти. Откройте сайт в Safari или Chrome', 4500);
+    });
+  }
+  const STATUS = { connecting: 'Подключаюсь к облаку…', synced: 'Оценки сохранены в облаке', saving: 'Сохраняю…',
+    offline: 'Нет сети — оценки сохранятся, когда она появится', error: 'Не удалось связаться с облаком — оценки пока только в этом браузере' };
+  function renderAccount() {
+    const pill = $('#btnAuth'), box = $('#acct');
+    if (!pill || !box) return;   // страница из старого кэша без блока аккаунта
+    pill.classList.toggle('hidden', !cloud); box.classList.toggle('hidden', !cloud);
+    if (!cloud) return;
+    if (!cloudUser) {
+      pill.className = 'pill'; pill.textContent = 'Войти';
+      $('#acctBody').innerHTML = '<button class="btn wide" id="btnSignIn">Войти через Google</button>'
+        + '<p class="muted small">После входа оценки сохраняются в облаке и видны на всех ваших устройствах.</p>';
+      $('#btnSignIn').onclick = signIn;
+      return;
+    }
+    const bad = cloudStatus === 'denied';
+    pill.className = 'pill icon acct ' + (bad || cloudStatus === 'error' ? 'bad' : cloudStatus === 'synced' ? 'ok' : 'wait');
+    pill.textContent = (cloudUser.name || cloudUser.email || '?').trim().charAt(0).toUpperCase();
+    $('#acctBody').innerHTML = `<div><b>${esc(cloudUser.name || cloudUser.email)}</b><br><span class="muted small">${esc(cloudUser.email)}</span></div>
+      <p class="small ${bad ? 'err' : 'muted'}">${bad ? 'У этого адреса нет доступа к общим оценкам. Оценки сохраняются только в этом браузере.' : STATUS[cloudStatus] || ''}</p>
+      <button class="btn wide" id="btnSignOut">Выйти</button>`;
+    $('#btnSignOut').onclick = () => cloud.signOut();
+  }
+  if ($('#btnAuth')) $('#btnAuth').onclick = (e) => {
+    e.stopPropagation();
+    if (!cloudUser) return signIn();
+    hide('#summary'); hide('#toast'); $('#layers').classList.remove('hidden');
+  };
+  function renderWho() {
+    const ids = Object.keys(others), cur = whoMode();
+    if (!$('#whoBox')) return;
+    $('#whoBox').classList.toggle('hidden', !ids.length);
+    $('#whoSeg').innerHTML = [['all', 'Средняя'], ['me', 'Мои']].concat(ids.map((u) => [u, firstName(others[u].name)]))
+      .map(([k, t]) => `<button data-who="${esc(k)}" class="${k === cur ? 'on' : ''}">${esc(t)}</button>`).join('');
+    $('#whoSeg').querySelectorAll('button').forEach((b) => { b.onclick = () => { opts.who = b.dataset.who; saveOpts(); renderWho(); drawPoints(); }; });
+  }
 
   // ---------- export / import ----------
   const blobToB64 = (blob) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
@@ -393,9 +569,9 @@
     try {
       const j = JSON.parse(await f.text()); const raw = j.raw || {};
       let n = 0;
-      Object.entries(raw.ratings || {}).forEach(([id, v]) => { const cur = data.ratings[id]; if (!cur || (v.t || 0) >= (cur.t || 0)) { data.ratings[id] = v; n++; } });
-      (raw.custom || []).forEach((c) => { if (!data.custom.some((x) => x.id === c.id)) { data.custom.push(c); addPoint(c.id, c.lat, c.lon, c.n, 'моя точка', true); } });
-      save(); await idbReady;
+      Object.entries(raw.ratings || {}).forEach(([id, v]) => { const cur = data.ratings[id]; if (!cur || (v.t || 0) >= (cur.t || 0)) { data.ratings[id] = v; n++; markDirty('ratings', id, 500); } });
+      (raw.custom || []).forEach((c) => { if (!data.custom.some((x) => x.id === c.id)) { data.custom.push(c); markDirty('custom', c.id, 500); } });
+      save(); rebuildCustom(); await idbReady;
       if (idb) for (const a of j.audio || []) await audioPut(a.key, await (await fetch(a.data)).blob());
       drawPoints(); toast('Импортировано записей: ' + n);
     } catch (err) { toast('Не получилось прочитать файл'); }
@@ -403,8 +579,8 @@
   };
 
   let toastT;
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 1800); }
+  function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 1800); }
 
-  applyOpts();
-  window.__app = { points, data, openPoint, map };
+  applyOpts(); renderWho(); renderAccount();
+  window.__app = { points, data, openPoint, map, eff, get others() { return others; }, get cloud() { return cloud; }, get status() { return cloudStatus; } };
 })();
