@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// Access rules for this site's own Firebase project. The published copy (Firebase console →
+// Firestore Database → Rules) has real Google addresses in place of OWNER_EMAIL and PARTNER_EMAIL —
+// keep real addresses out of this public repo. To let one more person in, add their address to the list.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isLisbonUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['OWNER_EMAIL', 'PARTNER_EMAIL'];
+    }
+
+    // One document per person, named by their account id: everyone on the list can read all of them,
+    // each person can write only their own.
+    match /lisbon/{uid} {
+      allow read: if isLisbonUser();
+      allow write: if isLisbonUser() && request.auth.uid == uid;
+    }
+  }
+}

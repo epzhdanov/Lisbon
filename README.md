@@ -9,8 +9,8 @@
 
 - **В браузере** (localStorage; голосовые записи — IndexedDB). Работает без входа. «Экспорт» в меню ☰ сохраняет всё,
   включая аудио, в один JSON-файл; «Импорт» вливает его обратно.
-- **В облаке после входа через Google.** Используется тот же проект Firebase, что и у movies.ezhdanov.com
-  (`movies-ezhdanov`): Firestore, один документ на человека — `lisbon/{uid}` с оценками, заметками и своими точками.
+- **В облаке после входа через Google.** У сайта свой проект Firebase (бесплатный тариф Spark): вход через Google
+  и Firestore, один документ на человека — `lisbon/{uid}` с оценками, заметками и своими точками.
   У каждого участника свои оценки; на карте по умолчанию показывается средняя, в меню ☰ можно переключиться на
   «Мои» или на оценки другого участника. Голосовые записи в облако не отправляются.
 
@@ -20,14 +20,24 @@
 ## Доступ
 
 Читать и писать оценки могут только Google-адреса, перечисленные в правилах Firestore (`isLisbonUser()`):
-каждый читает документы всех участников и пишет только в свой. Справочная копия правил — `firestore.rules`
-в репозитории [movies](https://github.com/epzhdanov/movies), без настоящих адресов; опубликованная копия живёт
-в консоли Firebase (Firestore → Rules). Чтобы добавить человека, впишите его адрес в список `isLisbonUser()`
-там и нажмите Publish. Домен сайта должен быть в Authentication → Settings → Authorized domains.
+каждый читает документы всех участников и пишет только в свой. `firestore.rules` здесь — справочная копия без
+настоящих адресов; опубликованная копия живёт в консоли Firebase (Firestore Database → Rules). Чтобы добавить
+человека, впишите его адрес в список `isLisbonUser()` там и нажмите Publish.
+
+## Настройка проекта Firebase (один раз)
+
+1. [console.firebase.google.com](https://console.firebase.google.com) → *Create a project* (Analytics не нужен).
+2. *Build → Authentication → Get started → Sign-in method → Google → Enable*.
+3. *Authentication → Settings → Authorized domains → Add domain* `lisbon.ezhdanov.com`.
+4. *Build → Firestore Database → Create database* (production mode, регион в Европе).
+5. *Firestore Database → Rules*: вставить `firestore.rules`, заменив `OWNER_EMAIL` и `PARTNER_EMAIL` на Google-адреса → *Publish*.
+6. *Project settings → Your apps → Web (`</>`)* → зарегистрировать приложение → значения `apiKey`, `authDomain`,
+   `projectId` из `firebaseConfig` вписать в `CONFIG` в `cloud.js`. Пока там `null`, кнопки входа на сайте нет.
 
 ## Файлы
 
-- `app.js` — карта, оценки, заметки, слияние с облаком; `cloud.js` — вход и связь с Firebase.
+- `app.js` — карта, оценки, заметки, слияние с облаком; `cloud.js` — вход и связь с Firebase;
+  `firestore.rules` — правила доступа.
 - `data/points.js` — сетка точек (сгенерирована из зданий и дорог Overture Maps). Идентификатор точки — её
   координаты, поэтому сетку нельзя перегенерировать без переноса оценок.
 - `data/areas.js` — районы со звёздами, полигоны шума, школы, рынки. Полигоны шума — приближение вокруг оси

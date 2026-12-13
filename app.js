@@ -9,8 +9,9 @@
 
   // ---------- storage ----------
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
-  // data — мои оценки: { uid, ratings: {id: {r, note, t}}, custom: [{id, lat, lon, n, t, del}] }.
-  // t — время правки (по нему сливаются устройства), uid — аккаунт, которому принадлежит этот набор.
+  // data — мои оценки: { owner, ratings: {id: {r, note, t}}, custom: [{id, lat, lon, n, t, del}] }.
+  // t — время правки (по нему сливаются устройства), owner — Google-адрес, которому принадлежит этот набор
+  // (адрес, а не id аккаунта: id у каждого проекта Firebase свой, а набор должен пережить смену проекта).
   // Сброшенная оценка и удалённая точка остаются записью-«надгробием» (r: null / del: true), иначе при слиянии они бы вернулись.
   const data = load(LS_DATA, { ratings: {}, custom: [] });
   data.ratings = data.ratings || {}; data.custom = data.custom || [];
@@ -436,7 +437,7 @@
   function flush() {
     clearTimeout(flushT); flushT = null;
     // Пока вход не подтверждён сервером (или у адреса нет доступа), правки ждут локально.
-    if (!cloud || !cloudUser || data.uid !== cloudUser.uid) return;
+    if (!cloud || !cloudUser || data.owner !== ownerKey(cloudUser)) return;
     const out = { ratings: {}, custom: {} };
     dirty.ratings.forEach((id) => { const e = data.ratings[id]; if (e) out.ratings[id] = { r: e.r || null, note: e.note || '', t: e.t || 0 }; });
     dirty.custom.forEach((id) => { const c = data.custom.find((x) => x.id === id); if (c) out.custom[id] = { lat: c.lat, lon: c.lon, n: c.n || '', t: c.t || 0, del: !!c.del }; });
@@ -446,14 +447,15 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && flushT) flush(); });
 
   // Этот браузер мог копить оценки без входа или под другим аккаунтом.
-  function adopt(uid) {
-    if (data.uid && data.uid !== uid) {   // чужой набор откладываем в сторону, берём свой
-      localStorage.setItem(LS_DATA + ':' + data.uid, JSON.stringify(data));
-      const mine = load(LS_DATA + ':' + uid, {});
+  const ownerKey = (u) => String(u.email || u.uid).toLowerCase();
+  function adopt(owner) {
+    if (data.owner && data.owner !== owner) {   // чужой набор откладываем в сторону, берём свой
+      localStorage.setItem(LS_DATA + ':' + data.owner, JSON.stringify(data));
+      const mine = load(LS_DATA + ':' + owner, {});
       data.ratings = mine.ratings || {}; data.custom = mine.custom || [];
       dirty.ratings.clear(); dirty.custom.clear();
     }
-    data.uid = uid; save();   // оценки, поставленные до первого входа, становятся оценками этого аккаунта
+    data.owner = owner; delete data.uid; save();   // оценки, поставленные до первого входа, становятся оценками этого аккаунта
   }
   function reconcile(remote, canPush) {
     const pulled = new Set(), rr = remote.ratings || {}, rc = remote.custom || {};
@@ -494,7 +496,8 @@
     },
     status(st) { cloudStatus = st; renderAccount(); },
     docs(docs, uid, canPush) {
-      if (data.uid !== uid) adopt(uid);
+      if (!cloudUser) return;
+      if (data.owner !== ownerKey(cloudUser)) adopt(ownerKey(cloudUser));
       const o = {}; Object.keys(docs).forEach((k) => { if (k !== uid) o[k] = docs[k]; });
       setOthers(o);
       refreshAll(reconcile(docs[uid] || {}, canPush));
@@ -514,7 +517,8 @@
   const STATUS = { connecting: 'Подключаюсь к облаку…', synced: 'Оценки сохранены в облаке', saving: 'Сохраняю…',
     offline: 'Нет сети — оценки сохранятся, когда она появится', error: 'Не удалось связаться с облаком — оценки пока только в этом браузере' };
   function renderAccount() {
-    const pill = $('#btnAuth'), box = $('#acct');
+    const pill = $('#btnAuth'), box = $('#acct'), note = $('#cloudNote');
+    if (note) note.classList.toggle('hidden', !cloud);   // про облако пишем, только когда оно подключено
     if (!pill || !box) return;   // страница из старого кэша без блока аккаунта
     pill.classList.toggle('hidden', !cloud); box.classList.toggle('hidden', !cloud);
     if (!cloud) return;
@@ -557,7 +561,7 @@
       app: 'lisbon-districts', exported: new Date().toISOString(),
       points: points.filter((p) => data.ratings[p.id] || p.custom).map((p) => Object.assign({ id: p.id, name: p.n, lat: p.lat, lon: p.lon, area: p.area ? p.area.name : null, noise: p.noise, custom: p.custom },
         data.ratings[p.id] ? { rating: data.ratings[p.id].r || null, note: data.ratings[p.id].note || '' } : {})),
-      raw: data, audio
+      raw: { ratings: data.ratings, custom: data.custom }, audio   // без owner: адрес аккаунта в файл не попадает
     };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
@@ -582,5 +586,5 @@
   function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 1800); }
 
   applyOpts(); renderWho(); renderAccount();
-  window.__app = { points, data, openPoint, map, eff, get others() { return others; }, get cloud() { return cloud; }, get status() { return cloudStatus; } };
+  window.__app = { points, data, openPoint, map, eff, get others() { return others; }, get cloud() { return cloud; }, get user() { return cloudUser; }, get status() { return cloudStatus; } };
 })();

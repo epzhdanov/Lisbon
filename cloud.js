@@ -1,20 +1,18 @@
-/* Вход через Google и синхронизация оценок с Firestore (общий Firebase-проект с movies.ezhdanov.com).
+/* Вход через Google и синхронизация оценок с Firestore (отдельный Firebase-проект этого сайта).
    Хранение: lisbon/{uid} = { name, ratings: {точка: {r, note, t}}, custom: {id: {lat, lon, n, t, del}} }.
    Читать коллекцию могут только адреса из правил Firestore; писать каждый может только в свой документ.
    Что с чем сливать, решает app.js через window.__cloudHooks — здесь только связь с Firebase. */
 (function () {
   'use strict';
   const FB = window.FB, hooks = window.__cloudHooks;
-  if (!FB || !hooks) return;
 
-  // Публичные идентификаторы веб-приложения Firebase; доступ к данным ограничивают правила Firestore.
-  const CONFIG = {
-    apiKey: 'AIzaSyAL5ibthXPXCrPN0CWG7AjnXzjKJpUabOI',
-    authDomain: 'movies-ezhdanov.firebaseapp.com',
-    projectId: 'movies-ezhdanov',
-  };
+  // Настройки веб-приложения из консоли Firebase (Project settings → Your apps → firebaseConfig):
+  // { apiKey: '…', authDomain: '….firebaseapp.com', projectId: '…' }. Это публичные идентификаторы, не секреты;
+  // доступ к данным ограничивают правила Firestore (firestore.rules). Пока здесь null, входа и облака на сайте нет.
+  const CONFIG = null;
   // Локальная проверка на эмуляторе Firebase: http://localhost:…/?emu=1 (на сайте не срабатывает).
   const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has('emu');
+  if (!FB || !hooks || (!CONFIG && !EMU)) return;
 
   const app = FB.initializeApp(EMU ? { apiKey: 'demo-key', authDomain: 'localhost', projectId: 'demo-lisbon' } : CONFIG);
   const auth = FB.getAuth(app), db = FB.getFirestore(app);
