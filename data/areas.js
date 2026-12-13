@@ -396,7 +396,24 @@ window.SCHOOLS=[
 {name:'Redbridge School — Tapada da Ajuda',short:'Redbridge Ajuda',who:'Школа сына (старший кампус). Положение приблизительное — на территории ISA.',addr:'Tapada da Ajuda, 1349-017 Lisboa',lat:38.7080,lon:-9.1828},
 {name:'British School of Lisbon — Cais do Sodré',short:'BSL Cais do Sodré',who:'Школа дочери (младший кампус).',addr:'Rua de São Paulo 89, Lisboa',lat:38.70839,lon:-9.14646},
 {name:'Redbridge School — Campo de Ourique',short:'Redbridge C. Ourique',who:'Младший кампус Redbridge. Находится под глиссадой.',addr:'Rua Francisco Metrass 97, Lisboa',lat:38.7190,lon:-9.1697,minor:true},
-{name:'British School of Lisbon — Restelo',short:'BSL Restelo',who:'Старший кампус BSL (с Year 6) — на будущее для дочери.',addr:'Rua de Alcolena 12, Lisboa',lat:38.7042,lon:-9.2082,minor:true}
+{name:'British School of Lisbon — Restelo',short:'BSL Restelo',who:'Старший кампус BSL (с Year 6) — на будущее для дочери.',addr:'Rua de Alcolena 12, Lisboa',lat:38.7042,lon:-9.2082,minor:true},
+{name:'TASIS Portugal',who:'Международная школа · Синтра (Beloura)',lat:38.75972,lon:-9.38665,other:true},
+{name:'CAISL — Carlucci American International School',who:'Международная школа · Синтра (Linhó)',lat:38.76878,lon:-9.37971,other:true},
+{name:'Oeiras International School',who:'Международная школа · Barcarena',lat:38.72618,lon:-9.27683,other:true},
+{name:"King's College School, Cascais",who:'Международная школа · Кашкайш',lat:38.71163,lon:-9.43905,other:true},
+{name:"St. Julian's School",who:'Международная школа · Каркавелуш',lat:38.68473,lon:-9.33631,other:true},
+{name:"St. Dominic's International School",who:'Международная школа · São Domingos de Rana',lat:38.71316,lon:-9.32984,other:true},
+{name:'PaRK International School',who:'Международная школа · Рештелу',lat:38.70829,lon:-9.21594,other:true},
+{name:'PaRK International School — Alfragide',who:'Международная школа · Алфражиде',lat:38.73864,lon:-9.21192,other:true},
+{name:'United Lisbon International School',who:'Международная школа · Parque das Nações',lat:38.7568,lon:-9.10733,other:true},
+{name:'Astoria International School',who:'Международная школа · Лиссабон',lat:38.75059,lon:-9.13102,other:true},
+{name:'Deutsche Schule Lissabon',who:'Международная школа · Телейраш',lat:38.7591,lon:-9.16432,other:true},
+{name:'International Sharing School',who:'Международная школа · Taguspark, Оэйраш',lat:38.74019,lon:-9.30721,other:true},
+{name:'SAIS — Santo António International School',who:'Международная школа · Эшторил',lat:38.7061,lon:-9.40651,other:true},
+{name:'Prime School International',who:'Международная школа · Эшторил',lat:38.70669,lon:-9.37055,other:true},
+{name:"St. George's School",who:'Международная школа · Кашкайш',lat:38.71981,lon:-9.43616,other:true},
+{name:'Aprendizes — International Active Learning School',who:'Международная школа · Кашкайш',lat:38.72077,lon:-9.43644,other:true},
+{name:'IPS — International Preparatory School',who:'Международная школа · Кашкайш (Alcabideche)',lat:38.73374,lon:-9.40934,other:true}
 ];
 window.MARKETS=[
 {name:'Mercado de Algés',lat:38.7017,lon:-9.2296,note:'Рынок с фудкортом'},

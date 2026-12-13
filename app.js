@@ -102,7 +102,7 @@
     L.marker([a.lat + a.r / 111000, a.lon], { icon: L.divIcon({ className: '', html: `<span class="starlbl s${a.stars}"><b>${'★'.repeat(a.stars)}</b> ${a.name}</span>`, iconSize: [0, 0] }) })
       .on('click', () => openArea(a)).addTo(gStars);
   });
-  SCHOOLS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: '<span class="pin">🎓</span>', iconSize: [0, 0] }) })
+  SCHOOLS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<span class="pin sch ${s.other ? 'oth' : ''}">🎓</span>`, iconSize: [0, 0] }) })
     .on('click', () => openInfo(s.name, s.who + (s.addr ? '<br><span class="muted">' + s.addr + '</span>' : ''), s)).addTo(gSchools));
   MARKETS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: '<span class="pin" style="font-size:17px">🧺</span>', iconSize: [0, 0] }) })
     .on('click', () => openInfo(s.name, s.note || 'Рынок', s)).addTo(gMarkets));
@@ -158,7 +158,7 @@
   const gmaps = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
   const noiseBadge = (n, label) => n === 2 ? `<span class="badge bad">✈ сильный шум${label ? ': ' + esc(label) : ''}</span>`
     : n === 1 ? `<span class="badge warn">✈ самолёты слышно${label ? ': ' + esc(label) : ''}</span>` : '<span class="badge good">✈ тихо</span>';
-  const schoolBadges = (lat, lon) => SCHOOLS.filter((s) => !s.minor).map((s) => `<span class="badge">🎓 ${esc(s.short || s.name)} ${km(dist(lat, lon, s.lat, s.lon))}</span>`).join('');
+  const schoolBadges = (lat, lon) => SCHOOLS.filter((s) => !s.minor && !s.other).map((s) => `<span class="badge">🎓 ${esc(s.short || s.name)} ${km(dist(lat, lon, s.lat, s.lon))}</span>`).join('');
 
   function closeSheet() {
     stopRec();

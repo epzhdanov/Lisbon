@@ -61,3 +61,5 @@ textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:1
 .me{width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.4)}
 .leaflet-control-attribution{font-size:10px}
 body.far .starlbl.s1,body.far .starlbl.s2{display:none}
+.pin.sch{font-size:15px;width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:#14213d;border:2px solid #fff;filter:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.pin.sch.oth{background:#7c3aed;width:24px;height:24px;line-height:24px;font-size:12px}
