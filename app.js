@@ -59,6 +59,7 @@
   // Отзывы из чатов (data/chat.js) дополняют карточки районов и добавляют районы, которых на карте не было.
   // Подключаются до расстановки точек: точка должна узнать и о новых районах.
   const CHAT = window.CHAT || {};
+  const WEB = window.WEB || {};   // отзывы иностранцев из англоязычного интернета (data/web.js), со ссылками на источники
   AREAS.forEach((a) => { a.chat = (CHAT.areas || {})[a.name] || null; });
   (CHAT.add || []).forEach((a) => { if (!AREAS.some((x) => x.name === a.name)) AREAS.push(a); });
   const MOOD = {   // как о районе отзываются в чатах: [значок для подписи на карте, текст плашки, её цвет]
@@ -177,10 +178,10 @@
     });
   }
   SCHOOLS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<span class="pin sch ${s.other ? 'oth' : ''}">🎓</span>`, iconSize: [0, 0] }) })
-    .on('click', () => openInfo(s.name, s.who + (s.addr ? '<br><span class="muted">' + s.addr + '</span>' : ''), s)).addTo(gSchools));
+    .on('click', () => openInfo(s.name, s.who + (s.addr ? '<br><span class="muted">' + s.addr + '</span>' : ''), s, schoolNotes(s))).addTo(gSchools));
   MARKETS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: '<span class="pin" style="font-size:17px">🧺</span>', iconSize: [0, 0] }) })
     .on('click', () => openInfo(s.name, s.note || 'Рынок', s)).addTo(gMarkets));
-  const chatSrc = () => ((CHAT.meta || {}).about ? `<p class="muted small">${esc(CHAT.meta.about)}</p>` : '');
+  const chatSrc = (full) => { const m = CHAT.meta || {}, t = full ? m.about : (m.short || m.about); return t ? `<p class="muted small">${esc(t)}</p>` : ''; };
   (CHAT.warn || []).forEach((w) => L.marker([w.lat, w.lon], { icon: L.divIcon({ className: '', html: '<span class="pin dn">👎</span>', iconSize: [0, 0] }) })
     .on('click', () => openInfo(w.name, `<div class="badges"><span class="badge bad">👎 в чатах ругают</span></div><p>${esc(w.note)}</p>${chatSrc()}`, w)).addTo(gWarn));
 
@@ -244,18 +245,77 @@
   $('#sheetClose').onclick = closeSheet;
   map.on('click', () => { closeSheet(); hide('#layers'); hide('#summary'); });
 
-  function openInfo(title, html, at) {
+  function openInfo(title, html, at, extra) {
     closeSheet();
     body.innerHTML = `<h2>${esc(title)}</h2><div class="desc">${html}</div>
-      <div class="actions"><a class="btn" target="_blank" rel="noopener" href="${gmaps(at.lat, at.lon)}">🧭 Маршрут</a></div>`;
+      <div class="actions"><a class="btn" target="_blank" rel="noopener" href="${gmaps(at.lat, at.lon)}">🧭 Маршрут</a></div>${extra || ''}`;
     sheet.classList.remove('hidden'); sheet.scrollTop = 0;
   }
   const chatList = (arr, cls) => (arr && arr.length ? `<ul class="chat ${cls}">${arr.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
-  function chatBlock(a) {   // что пишут о районе в чатах: плюсы, минусы, цены
+  // Раздел карточки, который раскрывается по нажатию: дома, самолёты, дорога, цены.
+  const sec = (title, arr, open) => (arr && arr.length
+    ? `<details class="sec"${open ? ' open' : ''}><summary>${title} <span class="cnt">${arr.length}</span></summary>${chatList(arr, 'info')}</details>` : '');
+  const more = (arr) => (arr || []).map((t) => `<p class="muted">${esc(t)}</p>`).join('');
+  function chatBlock(a) {   // что пишут о районе в чатах: плюсы, минусы и подробности по разделам
     const c = a.chat;
     if (!c) return window.CHAT ? '<div class="chatbox"><p class="muted small">💬 В чатах этот район не упоминается.</p></div>' : '';
-    return `<div class="chatbox"><h3>💬 Что пишут в чатах</h3>${chatList(c.pro, 'pro')}${chatList(c.con, 'con')}
-      ${c.price ? `<p><b>Цены:</b> ${esc(c.price)}</p>` : ''}${(c.more || []).map((t) => `<p class="muted">${esc(t)}</p>`).join('')}${chatSrc()}</div>`;
+    return `<div class="chatbox" id="jChat"><h3>💬 Что пишут в чатах</h3>${chatList(c.pro, 'pro')}${chatList(c.con, 'con')}
+      ${sec('✈ Самолёты', c.planes, true)}${sec('🏠 Дома', c.homes)}${sec('🚗 Дорога', c.road)}${sec('💶 Цены', c.prices)}
+      ${c.places ? `<details class="sec"><summary>📍 Улицы, кварталы, ЖК</summary><p>${esc(c.places)}</p></details>` : ''}
+      ${c.price ? `<p><b>Цены:</b> ${esc(c.price)}</p>` : ''}${more(c.more)}${chatSrc()}</div>`;
+  }
+  // Отзывы из интернета: у каждого утверждения — кто это пишет и ссылка на страницу.
+  const WEB_TYPE = { r: 'житель', f: 'форум', b: 'блог', n: 'пресса', o: 'офиц.', g: 'обзор', a: 'агентство' };
+  const WEB_ORDER = { pro: 0, con: 1, info: 2 };
+  const webLi = (x) => `<li class="${x.k}">${esc(x.t)}
+    ${WEB_TYPE[x.ty] ? `<span class="tag">${WEB_TYPE[x.ty]}</span>` : ''} <a class="src" target="_blank" rel="noopener" href="${esc(x.u)}">${esc(x.s)}${x.y ? ', ' + x.y : ''}&nbsp;↗</a></li>`;
+  const webItems = (arr) => `<ul class="chat">${arr.slice().sort((x, y) => WEB_ORDER[x.k] - WEB_ORDER[y.k]).map(webLi).join('')}</ul>`;
+  // В памятке записи идут в заданном порядке; h у записи — подзаголовок, с которого начинается новая группа.
+  const webGroups = (arr) => {
+    let html = '', open = false;
+    arr.forEach((x) => {
+      if (x.h || !open) { html += (open ? '</ul>' : '') + (x.h ? `<h5>${esc(x.h)}</h5>` : '') + '<ul class="chat">'; open = true; }
+      html += webLi(x);
+    });
+    return html + (open ? '</ul>' : '');
+  };
+  const webSrc = (full) => { const m = WEB.meta || {}, t = full ? m.about : (m.short || m.about); return t ? `<p class="muted small">${esc(t)}</p>` : ''; };
+  function webBlock(a) {
+    if (!window.WEB) return '';
+    const w = (WEB.areas || {})[a.name];
+    if (!w || !w.length) {   // «не нашлось» пишем только там, где действительно искали
+      return (WEB.none || []).includes(a.name) ? '<div class="chatbox"><p class="muted small">🌍 Поиск по интернету не нашёл отзывов именно об этом районе.</p></div>' : '';
+    }
+    return `<div class="chatbox" id="jWeb"><h3>🌍 Что пишут в интернете</h3>${webItems(w)}${webSrc()}</div>`;
+  }
+  function schoolNotes(s) {   // отзывы о школе: ключ в данных — начало её названия
+    const keys = (o) => Object.keys(o || {}).filter((n) => s.name.startsWith(n));
+    const ck = keys(CHAT.schools)[0], c = ck ? CHAT.schools[ck] : null;
+    const w = [].concat(...keys(WEB.schools).map((n) => WEB.schools[n]));   // общее о школе и заметки об одном кампусе
+    return (c ? `<div class="chatbox"><h3>💬 Что пишут в чатах</h3>${chatList(c.pro, 'pro')}${chatList(c.con, 'con')}${more(c.more)}${chatSrc()}</div>` : '')
+      + (w && w.length ? `<div class="chatbox"><h3>🌍 Что пишут в интернете</h3>${webItems(w)}${webSrc()}</div>` : '');
+  }
+  // Памятка: то, что относится сразу ко многим районам. Из чатов и из интернета, по темам.
+  const NOTE_SECS = [['planes', '✈ Самолёты'], ['homes', '🏠 Дома и сырость'], ['road', '🚗 Дорога в город'], ['schools', '🎓 Школы'], ['around', '🏘 Соседство и общее']];
+  function openNotes() {
+    closeSheet();
+    const g = CHAT.general || {}, t = WEB.topics || {};
+    body.innerHTML = '<h2>Общее: самолёты, дома, дорога</h2><p class="muted small">То, что относится сразу ко многим районам. Сведения о конкретном районе — в его карточке, о школе — в карточке школы.</p>'
+      + NOTE_SECS.map(([k, title], i) => {
+        const c = g[k] || [], w = t[k] || [], gap = (WEB.gaps || {})[k];
+        if (!c.length && !w.length) return '';
+        return `<details class="sec big"${i ? '' : ' open'}><summary>${title} <span class="cnt">${c.length + w.length}</span></summary>
+          ${w.length ? `<h4>🌍 Из интернета</h4>${webGroups(w)}${gap ? `<p class="gap">${esc(gap)}</p>` : ''}` : ''}${c.length ? `<h4>💬 Из чатов</h4>${chatList(c, 'info')}` : ''}</details>`;
+      }).join('') + `<div class="chatbox">${webSrc(true)}${chatSrc(true)}</div>`;
+    sheet.classList.remove('hidden'); sheet.scrollTop = 0;
+  }
+  // Кнопки-закладки под шапкой карточки: сколько плюсов и минусов набралось в чатах и в интернете; нажатие прокручивает к блоку.
+  function jumpChips(a) {
+    const c = a.chat, w = (WEB.areas || {})[a.name] || [];
+    const tally = (p, n) => `<b class="g">+${p}</b> <b class="r">−${n}</b>`;
+    const chips = (c ? `<button data-j="jChat">💬 Чаты ${tally((c.pro || []).length, (c.con || []).length)}</button>` : '')
+      + (w.length ? `<button data-j="jWeb">🌍 Интернет ${tally(w.filter((x) => x.k === 'pro').length, w.filter((x) => x.k === 'con').length)}</button>` : '');
+    return chips ? `<div class="jump">${chips}</div>` : '';
   }
   function openArea(a, back) {   // back — точка, из карточки которой открыли район: карта остаётся на месте и есть кнопка «назад»
     const nz = noiseAt(a.lat, a.lon), m = moodOf(a);
@@ -271,8 +331,9 @@
       <div class="actions">${back ? '<button class="btn" id="btnBack">← К точке</button>' : ''}
       <a class="btn" target="_blank" rel="noopener" href="${gmaps(a.lat, a.lon)}">🧭 Маршрут</a>
       <a class="btn" target="_blank" rel="noopener" href="https://www.idealista.pt/en/point/arrendar-casas/${a.lat},${a.lon}/15/mapa-google">🏠 Idealista</a></div>
-      ${chatBlock(a)}`;
+      ${jumpChips(a)}${chatBlock(a)}${webBlock(a)}`;
     sheet.classList.remove('hidden'); sheet.scrollTop = 0;
+    body.querySelectorAll('.jump button').forEach((b) => { b.onclick = () => { const t = $('#' + b.dataset.j); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
     if (back) $('#btnBack').onclick = () => openPoint(back, true);
     else map.flyTo([a.lat, a.lon], Math.max(map.getZoom(), 14), { duration: .5 });
   }
@@ -620,6 +681,7 @@
     a.download = 'lisbon-districts-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
   };
   $('#btnImport').onclick = () => $('#fileImport').click();
+  $('#btnNotes').onclick = () => { hide('#layers'); openNotes(); };
   $('#fileImport').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -638,5 +700,5 @@
   function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 1800); }
 
   applyOpts(); renderWho(); renderAccount();
-  window.__app = { points, data, openPoint, openArea, areas: AREAS, map, eff, get others() { return others; }, get cloud() { return cloud; }, get user() { return cloudUser; }, get status() { return cloudStatus; } };
+  window.__app = { points, data, openPoint, openArea, openNotes, areas: AREAS, map, eff, get others() { return others; }, get cloud() { return cloud; }, get user() { return cloudUser; }, get status() { return cloudStatus; } };
 })();
