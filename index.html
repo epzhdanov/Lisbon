@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex">
 <title>Лиссабон → Кашкайш: где жить</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
-<link rel="stylesheet" href="vendor/leaflet.css?v=6">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="vendor/leaflet.css?v=7">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="map"></div>
@@ -38,11 +38,13 @@
     <div class="seg" id="whoSeg"></div>
   </div>
   <h3>Слои</h3>
-  <label><input type="checkbox" data-opt="stars"> ★ Рекомендованные районы</label>
+  <label><input type="checkbox" data-opt="stars"> ★ Районы: звёзды и 👍 из чатов</label>
   <label><input type="checkbox" data-opt="noise"> ✈ Шум от самолётов</label>
   <label><input type="checkbox" data-opt="schools"> 🎓 Школы (ваши и другие международные)</label>
   <label><input type="checkbox" data-opt="markets"> 🧺 Рынки</label>
+  <label><input type="checkbox" data-opt="warn"> 👎 Места, которые ругают в чатах</label>
   <label><input type="checkbox" data-opt="sat"> 🛰 Спутник</label>
+  <p class="muted small">★ — насколько район подходит под ваши критерии, от 1 до 3. 👍, 👍👎 и 👎 — что о нём пишут в русскоязычных чатах: хвалят, спорят или ругают. Подробности — в карточке района: нажмите на его подпись на карте.</p>
   <h3>Точки</h3>
   <label><input type="checkbox" data-opt="onlyUnrated"> Только неоценённые</label>
   <label><input type="checkbox" data-opt="onlyStars"> Только в ★ районах</label>
@@ -55,7 +57,7 @@
   </div>
   <p class="muted small">Оценки и заметки хранятся в этом браузере<span id="cloudNote" class="hidden">, а после входа через Google — ещё и в облаке</span>. Голосовые записи остаются только на этом устройстве; экспорт сохраняет всё, включая аудио, в один файл.</p>
   <div class="legend">
-    <span><i style="background:#d7263d"></i>1</span><span><i style="background:#f46036"></i>2</span><span><i style="background:#f2c14e"></i>3</span><span><i style="background:#8cc152"></i>4</span><span><i style="background:#1a936f"></i>5</span><span><i class="un"></i>нет</span><span><i class="un gold"></i>★ район</span><span><i style="background:#14213d"></i>школы детей</span><span><i style="background:#7c3aed"></i>другие межд. школы</span>
+    <span><i style="background:#d7263d"></i>1</span><span><i style="background:#f46036"></i>2</span><span><i style="background:#f2c14e"></i>3</span><span><i style="background:#8cc152"></i>4</span><span><i style="background:#1a936f"></i>5</span><span><i class="un"></i>нет</span><span><i class="un gold"></i>★ район</span><span>👍 хвалят в чатах</span><span>👎 ругают</span><span><i style="background:#14213d"></i>школы детей</span><span><i style="background:#7c3aed"></i>другие межд. школы</span>
   </div>
 </div>
 
@@ -73,11 +75,12 @@
 
 <div id="toast" class="hidden"></div>
 
-<script src="vendor/leaflet.js?v=6"></script>
-<script src="data/points.js?v=6"></script>
-<script src="data/areas.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script defer src="vendor/firebase.js?v=6"></script>
-<script defer src="cloud.js?v=6"></script>
+<script src="vendor/leaflet.js?v=7"></script>
+<script src="data/points.js?v=7"></script>
+<script src="data/areas.js?v=7"></script>
+<script src="data/chat.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script defer src="vendor/firebase.js?v=7"></script>
+<script defer src="cloud.js?v=7"></script>
 </body>
 </html>

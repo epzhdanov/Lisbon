@@ -76,3 +76,15 @@ body.far .starlbl.s1,body.far .starlbl.s2{display:none}
 .other{display:flex;gap:8px;align-items:baseline;font-size:14px;padding:6px 10px;margin:0 0 6px;background:#f8fafc;border-radius:10px}
 .other .avg{font-weight:700;color:#fff;border-radius:7px;padding:0 7px;flex:none}
 #othersBox:not(:empty){margin-bottom:10px}
+button.badge{border:0;font-weight:600}
+.desc p{margin:6px 0}
+.chatbox{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
+.chatbox h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.chatbox p{margin:6px 0}
+ul.chat{list-style:none;margin:0 0 6px;padding:0}
+ul.chat li{position:relative;padding:3px 0 3px 24px}
+ul.chat li::before{position:absolute;left:0;top:4px;width:17px;height:17px;line-height:16px;border-radius:50%;text-align:center;font-weight:700;font-size:13px}
+ul.chat.pro li::before{content:"+";background:#dcf5e7;color:#0f6b4c}
+ul.chat.con li::before{content:"−";background:#fde2e4;color:#9b1c2c}
+.pin.dn{font-size:11px;width:22px;height:22px;line-height:19px;text-align:center;border-radius:50%;background:#fff;border:2px solid var(--r1);filter:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+body.far .pin.dn{display:none}

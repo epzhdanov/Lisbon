@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const COLORS = { 1: '#d7263d', 2: '#f46036', 3: '#f2c14e', 4: '#8cc152', 5: '#1a936f' };
   const RATE_WORDS = { 1: 'нет', 2: 'так себе', 3: 'норм', 4: 'нравится', 5: 'хочу тут жить' };
   const LS_DATA = 'lisbon.ratings.v1', LS_OPTS = 'lisbon.opts.v1', LS_VIEW = 'lisbon.view.v1', LS_OTHERS = 'lisbon.others.v1';
@@ -17,7 +18,7 @@
   data.ratings = data.ratings || {}; data.custom = data.custom || [];
   let others = load(LS_OTHERS, {});   // оценки остальных участников из облака: {uid: {name, ratings, custom}}
   const opts = Object.assign({ stars: true, noise: true, schools: true, markets: false, sat: false,
-    onlyUnrated: false, onlyStars: false, auto: false, who: 'all' }, load(LS_OPTS, {}));
+    warn: true, onlyUnrated: false, onlyStars: false, auto: false, who: 'all' }, load(LS_OPTS, {}));
   const save = () => localStorage.setItem(LS_DATA, JSON.stringify(data));
   const saveOpts = () => localStorage.setItem(LS_OPTS, JSON.stringify(opts));
 
@@ -55,6 +56,17 @@
     return inside;
   }
   const NOISE = window.NOISE || [], AREAS = window.AREAS || [], SCHOOLS = window.SCHOOLS || [], MARKETS = window.MARKETS || [];
+  // Отзывы из чатов (data/chat.js) дополняют карточки районов и добавляют районы, которых на карте не было.
+  // Подключаются до расстановки точек: точка должна узнать и о новых районах.
+  const CHAT = window.CHAT || {};
+  AREAS.forEach((a) => { a.chat = (CHAT.areas || {})[a.name] || null; });
+  (CHAT.add || []).forEach((a) => { if (!AREAS.some((x) => x.name === a.name)) AREAS.push(a); });
+  const MOOD = {   // как о районе отзываются в чатах: [значок для подписи на карте, текст плашки, её цвет]
+    good: ['👍', 'в чатах чаще хвалят', 'good'], split: ['👍👎', 'в чатах спорят', 'warn'], bad: ['👎', 'в чатах чаще ругают', 'bad'],
+    mixed: ['', 'в чатах — и плюсы, и минусы', ''], few: ['', 'в чатах мало отзывов', ''],
+  };
+  const moodOf = (a) => MOOD[(a.chat || {}).mood] || null;
+  const moodIcon = (a) => (moodOf(a) || [''])[0];
   function noiseAt(lat, lon) {
     let lvl = 0, label = '';
     for (const z of NOISE) {
@@ -128,7 +140,7 @@
   map.createPane('zones').style.zIndex = 350;
   map.createPane('pts').style.zIndex = 450;
   const ptRenderer = L.canvas({ pane: 'pts', tolerance: 12 });
-  const gNoise = L.layerGroup(), gStars = L.layerGroup(), gSchools = L.layerGroup(), gMarkets = L.layerGroup(), gPts = L.layerGroup().addTo(map);
+  const gNoise = L.layerGroup(), gStars = L.layerGroup(), gSchools = L.layerGroup(), gMarkets = L.layerGroup(), gWarn = L.layerGroup(), gPts = L.layerGroup().addTo(map);
 
   NOISE.forEach((z) => L.polygon(z.poly, { pane: 'zones', interactive: false, stroke: true, weight: 1, color: z.level === 'high' ? '#b91c1c' : '#d97706',
     fillColor: z.level === 'high' ? '#ef4444' : '#f59e0b', fillOpacity: z.level === 'high' ? 0.22 : 0.14, dashArray: '4 4' }).addTo(gNoise));
@@ -137,13 +149,40 @@
   AREAS.forEach((a) => {
     L.circle([a.lat, a.lon], { pane: 'zones', radius: a.r, color: '#e0a100', weight: a.stars === 3 ? 3 : 2, dashArray: a.stars === 3 ? null : '6 6',
       fillColor: '#ffd54a', fillOpacity: a.stars === 3 ? 0.16 : 0.08, interactive: false }).addTo(gStars);
-    L.marker([a.lat + a.r / 111000, a.lon], { icon: L.divIcon({ className: '', html: `<span class="starlbl s${a.stars}"><b>${'★'.repeat(a.stars)}</b> ${a.name}</span>`, iconSize: [0, 0] }) })
+    a.label = L.marker([a.lat + a.r / 111000, a.lon], { icon: L.divIcon({ className: '', html: `<span class="starlbl s${a.stars}"><b>${'★'.repeat(a.stars)}</b> ${esc(a.name)}${moodIcon(a) ? ' ' + moodIcon(a) : ''}</span>`, iconSize: [0, 0] }) })
       .on('click', () => openArea(a)).addTo(gStars);
   });
+  // Подписи соседних районов наезжают друг на друга. Сначала расставляем те, что важнее (больше звёзд, затем те, что хвалят
+  // в чатах); подпись, которой не хватило места над кружком, ставим под ним, а если занято и там — прячем до приближения карты.
+  // При сдвиге карты взаимное положение подписей не меняется, поэтому пересчёт нужен только после зума.
+  const LABEL_RANK = { good: 0, split: 1, bad: 2, mixed: 3, few: 4 };
+  const labelOrder = AREAS.slice().sort((a, b) => b.stars - a.stars
+    || (a.chat ? LABEL_RANK[a.chat.mood] : 5) - (b.chat ? LABEL_RANK[b.chat.mood] : 5));
+  function declutter() {
+    const placed = [];
+    const taken = (r) => placed.some((q) => r.left < q.right + 3 && r.right > q.left - 3 && r.top < q.bottom + 2 && r.bottom > q.top - 2);
+    labelOrder.forEach((a) => {
+      const el = a.label && a.label.getElement() && a.label.getElement().firstChild;
+      if (!el) return;   // слой районов выключен
+      el.style.visibility = '';
+      let free = null;
+      const row = 26 * 156543 * Math.cos(a.lat * rad) / Math.pow(2, map.getZoom());   // высота подписи в метрах при этом зуме
+      for (const up of [a.r, -a.r, a.r + row, -a.r - row]) {   // над кружком, под ним, строкой выше, строкой ниже
+        a.label.setLatLng([a.lat + up / 111000, a.lon]);
+        const r = el.getBoundingClientRect();
+        if (!r.width) return;   // подпись и так не показана: на отдалённой карте видны только районы с тремя звёздами
+        if (!taken(r)) { free = r; break; }
+      }
+      if (free) placed.push(free); else { a.label.setLatLng([a.lat + a.r / 111000, a.lon]); el.style.visibility = 'hidden'; }
+    });
+  }
   SCHOOLS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<span class="pin sch ${s.other ? 'oth' : ''}">🎓</span>`, iconSize: [0, 0] }) })
     .on('click', () => openInfo(s.name, s.who + (s.addr ? '<br><span class="muted">' + s.addr + '</span>' : ''), s)).addTo(gSchools));
   MARKETS.forEach((s) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: '<span class="pin" style="font-size:17px">🧺</span>', iconSize: [0, 0] }) })
     .on('click', () => openInfo(s.name, s.note || 'Рынок', s)).addTo(gMarkets));
+  const chatSrc = () => ((CHAT.meta || {}).about ? `<p class="muted small">${esc(CHAT.meta.about)}</p>` : '');
+  (CHAT.warn || []).forEach((w) => L.marker([w.lat, w.lon], { icon: L.divIcon({ className: '', html: '<span class="pin dn">👎</span>', iconSize: [0, 0] }) })
+    .on('click', () => openInfo(w.name, `<div class="badges"><span class="badge bad">👎 в чатах ругают</span></div><p>${esc(w.note)}</p>${chatSrc()}`, w)).addTo(gWarn));
 
   function style(p, selected) {
     const r = eff(p.id);
@@ -172,7 +211,7 @@
   }
   function restyle(p) { if (p && p.marker) p.marker.setStyle(style(p, p === selected)).setRadius(style(p, p === selected).radius); }
   const zoomClass = () => document.body.classList.toggle('far', map.getZoom() < 13);
-  map.on('zoomend', () => { points.forEach((p) => restyle(p)); zoomClass(); }); zoomClass();
+  map.on('zoomend', () => { points.forEach((p) => restyle(p)); zoomClass(); declutter(); }); zoomClass();
   function counters() {
     const pool = points;
     $('#cntAll').textContent = pool.length;
@@ -182,15 +221,14 @@
   function applyOpts() {
     document.querySelectorAll('[data-opt]').forEach((el) => { el.checked = !!opts[el.dataset.opt]; });
     const tog = (g, on) => on ? g.addTo(map) : map.removeLayer(g);
-    tog(gNoise, opts.noise); tog(gStars, opts.stars); tog(gSchools, opts.schools); tog(gMarkets, opts.markets);
+    tog(gNoise, opts.noise); tog(gStars, opts.stars); tog(gSchools, opts.schools); tog(gMarkets, opts.markets); tog(gWarn, opts.warn);
     if (opts.sat) { map.removeLayer(osm); sat.addTo(map); } else { map.removeLayer(sat); osm.addTo(map); }
-    drawPoints();
+    drawPoints(); declutter();
   }
   document.querySelectorAll('[data-opt]').forEach((el) => el.addEventListener('change', () => { opts[el.dataset.opt] = el.checked; saveOpts(); applyOpts(); }));
 
   // ---------- sheet ----------
   const sheet = $('#sheet'), body = $('#sheetBody');
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const km = (m) => (m < 950 ? Math.round(m / 50) * 50 + ' м' : (m / 1000).toFixed(1) + ' км');
   const gmaps = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
   const noiseBadge = (n, label) => n === 2 ? `<span class="badge bad">✈ сильный шум${label ? ': ' + esc(label) : ''}</span>`
@@ -210,22 +248,33 @@
     closeSheet();
     body.innerHTML = `<h2>${esc(title)}</h2><div class="desc">${html}</div>
       <div class="actions"><a class="btn" target="_blank" rel="noopener" href="${gmaps(at.lat, at.lon)}">🧭 Маршрут</a></div>`;
-    sheet.classList.remove('hidden');
+    sheet.classList.remove('hidden'); sheet.scrollTop = 0;
   }
-  function openArea(a) {
-    const nz = noiseAt(a.lat, a.lon);
+  const chatList = (arr, cls) => (arr && arr.length ? `<ul class="chat ${cls}">${arr.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  function chatBlock(a) {   // что пишут о районе в чатах: плюсы, минусы, цены
+    const c = a.chat;
+    if (!c) return window.CHAT ? '<div class="chatbox"><p class="muted small">💬 В чатах этот район не упоминается.</p></div>' : '';
+    return `<div class="chatbox"><h3>💬 Что пишут в чатах</h3>${chatList(c.pro, 'pro')}${chatList(c.con, 'con')}
+      ${c.price ? `<p><b>Цены:</b> ${esc(c.price)}</p>` : ''}${(c.more || []).map((t) => `<p class="muted">${esc(t)}</p>`).join('')}${chatSrc()}</div>`;
+  }
+  function openArea(a, back) {   // back — точка, из карточки которой открыли район: карта остаётся на месте и есть кнопка «назад»
+    const nz = noiseAt(a.lat, a.lon), m = moodOf(a);
     const inside = points.filter((p) => dist(p.lat, p.lon, a.lat, a.lon) <= a.r);
     const rated = inside.filter((p) => eff(p.id));
     closeSheet();
     body.innerHTML = `<h2><span style="color:#e0a100">${'★'.repeat(a.stars)}</span> ${esc(a.name)}</h2>
-      <div class="badges">${noiseBadge(a.noiseLvl != null ? a.noiseLvl : nz.lvl, a.noise)}${schoolBadges(a.lat, a.lon)}
+      <div class="badges">${m ? `<span class="badge ${m[2]}">${m[0] || '💬'} ${m[1]}</span>` : ''}
+      ${noiseBadge(a.noiseLvl != null ? a.noiseLvl : nz.lvl, a.noise != null ? a.noise : nz.label)}${schoolBadges(a.lat, a.lon)}
       <span class="badge">точек: ${rated.length}/${inside.length}</span></div>
       <div class="desc">${esc(a.why)}</div>
       ${a.spots ? `<div class="desc muted">☕ ${esc(a.spots)}</div>` : ''}
-      <div class="actions"><a class="btn" target="_blank" rel="noopener" href="${gmaps(a.lat, a.lon)}">🧭 Маршрут</a>
-      <a class="btn" target="_blank" rel="noopener" href="https://www.idealista.pt/en/point/arrendar-casas/${a.lat},${a.lon}/15/mapa-google">🏠 Idealista</a></div>`;
-    sheet.classList.remove('hidden');
-    map.flyTo([a.lat, a.lon], Math.max(map.getZoom(), 14), { duration: .5 });
+      <div class="actions">${back ? '<button class="btn" id="btnBack">← К точке</button>' : ''}
+      <a class="btn" target="_blank" rel="noopener" href="${gmaps(a.lat, a.lon)}">🧭 Маршрут</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://www.idealista.pt/en/point/arrendar-casas/${a.lat},${a.lon}/15/mapa-google">🏠 Idealista</a></div>
+      ${chatBlock(a)}`;
+    sheet.classList.remove('hidden'); sheet.scrollTop = 0;
+    if (back) $('#btnBack').onclick = () => openPoint(back, true);
+    else map.flyTo([a.lat, a.lon], Math.max(map.getZoom(), 14), { duration: .5 });
   }
 
   function openPoint(p, noPan) {
@@ -235,7 +284,7 @@
     if (!p.marker) drawPoints(); else { restyle(p); p.marker.bringToFront(); }
     const d = data.ratings[p.id] || {};
     body.innerHTML = `<h2>${esc(p.n)}</h2>
-      <div class="badges">${p.area ? `<span class="badge star">${'★'.repeat(p.area.stars)} ${esc(p.area.name)}</span>` : ''}
+      <div class="badges">${p.area ? `<button class="badge star" id="btnArea" title="Открыть описание района">${'★'.repeat(p.area.stars)} ${esc(p.area.name)}${moodIcon(p.area) ? ' ' + moodIcon(p.area) : ''} ›</button>` : ''}
         ${noiseBadge(p.noise, p.noiseLabel)}${schoolBadges(p.lat, p.lon)}<span class="badge">${esc(p.m)}</span></div>
       ${Object.keys(others).length ? '<div class="lbl">Моя оценка</div>' : ''}
       <div class="rate ${d.r ? '' : 'none'}">${[1, 2, 3, 4, 5].map((r) => `<button data-r="${r}" class="${d.r === r ? 'sel' : ''}">${r}</button>`).join('')}</div>
@@ -250,7 +299,8 @@
         ${d.r || d.note ? '<button class="btn" id="btnClear">✕ Сбросить</button>' : ''}
         ${p.custom && !p.by ? '<button class="btn" id="btnDelPoint">🗑 Удалить точку</button>' : ''}
       </div>`;
-    sheet.classList.remove('hidden');
+    sheet.classList.remove('hidden'); sheet.scrollTop = 0;
+    if (p.area) $('#btnArea').onclick = () => openArea(p.area, p);
     body.querySelectorAll('.rate button').forEach((b) => b.onclick = () => {
       const r = +b.dataset.r;
       setMine(p.id, { r }); restyle(p); counters();
@@ -588,5 +638,5 @@
   function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 1800); }
 
   applyOpts(); renderWho(); renderAccount();
-  window.__app = { points, data, openPoint, map, eff, get others() { return others; }, get cloud() { return cloud; }, get user() { return cloudUser; }, get status() { return cloudStatus; } };
+  window.__app = { points, data, openPoint, openArea, areas: AREAS, map, eff, get others() { return others; }, get cloud() { return cloud; }, get user() { return cloudUser; }, get status() { return cloudStatus; } };
 })();
